@@ -49,6 +49,7 @@ import ru.mirtime.caseanim.util.XParticleUtil;
 public final class MultiChestAnimation extends AbstractAnimation {
    static final Map<MultiChestAnimation, Set<Vec3i>> PLACED_CHEST_POSITIONS = new HashMap<>();
    private final Prize winner;
+   private final ModeConfig modeConfig;
    private final Config config;
    private final Particle ringParticle;
    private final Particle blockOutliningParticle;
@@ -62,6 +63,7 @@ public final class MultiChestAnimation extends AbstractAnimation {
    public MultiChestAnimation(@NotNull CaseBlock caseBlock, @NotNull AnimationContext context, @NotNull Runnable onEndCallback, @NotNull PrizeSelector prizeSelector, @NotNull CashedYamlContext config, @NotNull Player player) {
       super(caseBlock, context, onEndCallback, prizeSelector, config, player);
       this.winner = prizeSelector.getRandomPrize();
+      this.modeConfig = config.get("settings", (yamlValue) -> yamlValue.decode(MultiChestAnimation.ModeConfig.CODEC).getOrThrow().getFirst());
       this.config = config.get("settings", (yamlValue) -> yamlValue.decode(MultiChestAnimation.Config.CODEC).getOrThrow().getFirst());
       this.ringParticle = SafeFunctionUtil.getOrFallback(this.config.ringParticleName, Particle::valueOf, Particle.SOUL_FIRE_FLAME);
       this.blockOutliningParticle = SafeFunctionUtil.getOrFallback(this.config.blockOutliningParticleName, Particle::valueOf, Particle.SOUL_FIRE_FLAME);
@@ -136,9 +138,9 @@ public final class MultiChestAnimation extends AbstractAnimation {
       this.sleep(this.config.beforeEnd);
    }
    private String resolveMode() {
-      String raw = this.config.mode.toUpperCase(Locale.ROOT).trim();
+      String raw = this.modeConfig.mode.toUpperCase(Locale.ROOT).trim();
       if ("RANDOM".equals(raw)) {
-         List<String> pool = this.config.randomPool;
+         List<String> pool = this.modeConfig.randomPool;
          if (pool == null || pool.isEmpty()) {
             pool = List.of("ENDERMAN", "METEOR", "RISING", "VORTEX");
          }
@@ -417,9 +419,14 @@ public final class MultiChestAnimation extends AbstractAnimation {
       }).start();
    }
 
+   private static record ModeConfig(String mode, List<String> randomPool) {
+      public static final Codec<ModeConfig> CODEC = RecordCodecBuilder.create((instance) -> instance.group(
+         Codec.STRING.optionalFieldOf("mode", "RANDOM").forGetter(ModeConfig::mode),
+         Codec.STRING.listOf().optionalFieldOf("random-pool", List.of("ENDERMAN", "METEOR", "RISING", "VORTEX")).forGetter(ModeConfig::randomPool)
+      ).apply(instance, ModeConfig::new));
+   }
+
    private static record Config(
-      String mode,
-      List<String> randomPool,
       boolean shouldSpawnRing,
       Vec3d ringOffset,
       String ringParticleName,
@@ -438,8 +445,6 @@ public final class MultiChestAnimation extends AbstractAnimation {
       List<ChestParameters> chestParameters
    ) {
       public static final Codec<Config> CODEC = RecordCodecBuilder.create((instance) -> instance.group(
-         Codec.STRING.optionalFieldOf("mode", "RANDOM").forGetter(Config::mode),
-         Codec.STRING.listOf().optionalFieldOf("random-pool", List.of("ENDERMAN", "METEOR", "RISING", "VORTEX")).forGetter(Config::randomPool),
          Codec.BOOL.fieldOf("should-spawn-ring").forGetter(Config::shouldSpawnRing),
          Vec3d.CODEC.fieldOf("ring-offset").forGetter(Config::ringOffset),
          Codec.STRING.fieldOf("ring-particle").forGetter(Config::ringParticleName),
