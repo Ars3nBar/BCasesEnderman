@@ -14,6 +14,22 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      - name: Configure Google Maven Central Mirror
+        run: |
+          mkdir -p ~/.m2
+          cat << 'EOF' > ~/.m2/settings.xml
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <name>GCS Maven Central mirror</name>
+                <url>https://googleapis.com</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
+
       - name: Install local BCases jar to Maven cache
         if: hashFiles('libs/BCases.jar') != ''
         run: |
@@ -25,7 +41,7 @@ jobs:
             -Dpackaging=jar
 
       - name: Build JAR with Maven
-        run: mvn clean package -DskipTests
+        run: mvn package -DskipTests
 
       - name: Upload Compiled Addon
         uses: actions/upload-artifact@v4
