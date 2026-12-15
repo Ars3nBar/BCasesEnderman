@@ -1,0 +1,75 @@
+provider: xcommunity:chest
+id: chest
+
+settings:
+  # Доступные режимы: RANDOM, ENDERMAN, METEOR, RISING, VORTEX
+  mode: RANDOM
+  # Какие анимации участвуют в случайном выборе при mode: RANDOM
+  random-pool:
+    - ENDERMAN
+    - METEOR
+    - RISING
+    - VORTEX
+
+  should-spawn-ring: true
+  ring-offset:
+    x: 0.5
+    y: 2.8
+    z: 0.5
+  ring-particle: SOUL_FIRE_FLAME
+  ring-radius: 3.2
+  ring-step: 0.05
+
+  should-spawn-block-outlining: true
+  block-outlining-particle: SOUL_FIRE_FLAME
+  block-outlining-step: 0.07
+
+  spawn-sound: BLOCK_BEACON_ACTIVATE
+  spawn-delay: 260
+  click-wait: 10000
+  idle: 6000
+  before-end: 4000
+  end-sound: BLOCK_BEACON_DEACTIVATE
+  subtitle: '&#00E5FF&l✦ Выбери сундук! ✦'
+
+  chests:
+    - offset:
+        x: 1
+        y: 0
+        z: 3
+      block-data: "chest[facing=north]"
+    - offset:
+        x: -1
+        y: 0
+        z: 3
+      block-data: "chest[facing=north]"
+    - offset:
+        x: -3
+        y: 0
+        z: 1
+      block-data: "chest[facing=east]"
+    - offset:
+        x: -3
+        y: 0
+        z: -1
+      block-data: "chest[facing=east]"
+    - offset:
+        x: -1
+        y: 0
+        z: -3
+      block-data: "chest[facing=south]"
+    - offset:
+        x: 1
+        y: 0
+        z: -3
+      block-data: "chest[facing=south]"
+    - offset:
+        x: 3
+        y: 0
+        z: -1
+      block-data: "chest[facing=west]"
+    - offset:
+        x: 3
+        y: 0
+        z: 1
+      block-data: "chest[facing=west]"
