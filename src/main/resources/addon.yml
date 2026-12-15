@@ -1,0 +1,4 @@
+name: MirTimeCaseAnimations
+version: '${project.version}'
+main: ru.mirtime.caseanim.MirTimeCaseAnimations
+author: MirTime
