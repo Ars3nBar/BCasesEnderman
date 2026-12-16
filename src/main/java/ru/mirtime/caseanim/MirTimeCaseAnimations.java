@@ -23,7 +23,7 @@ public final class MirTimeCaseAnimations extends AbstractAddon {
 
       this.animationListener = new ChestAnimationListener();
       Bukkit.getPluginManager().registerEvents(this.animationListener, this.getPlugin());
-      this.getLogger().info("MirTimeCaseAnimations enabled!");
+      this.getLogger().info("MirTimeCaseAnimations (Enderman) enabled!");
    }
 
    @Override
