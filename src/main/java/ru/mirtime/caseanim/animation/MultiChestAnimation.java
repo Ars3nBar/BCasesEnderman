@@ -11,6 +11,7 @@ import dev.by1337.bc.task.AsyncTask;
 import dev.by1337.bc.world.WorldEditor;
 import dev.by1337.bc.yaml.CashedYamlContext;
 import dev.by1337.virtualentity.api.virtual.VirtualEntity;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,15 +27,17 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Lidded;
-import org.bukkit.block.data.BlockData;
-import org.bukkit.entity.Enderman;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.util.Vector;
+import org.bukkit.util.Transformation;
 import org.by1337.blib.geom.Vec3d;
 import org.by1337.blib.geom.Vec3i;
 import org.jetbrains.annotations.NotNull;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 import ru.mirtime.caseanim.serialization.ChestParameters;
 import ru.mirtime.caseanim.util.SafeFunctionUtil;
 import ru.mirtime.caseanim.util.SoundUtil;
@@ -51,7 +54,7 @@ public final class MultiChestAnimation extends AbstractAnimation {
    private WorldEditor worldEditor;
    private volatile Vec3i selectedChestPosition;
    private volatile boolean waitClick;
-   private volatile Enderman enderman;
+   private final List<BlockDisplay> activeDisplays = new ArrayList<>();
 
    public MultiChestAnimation(@NotNull CaseBlock caseBlock, @NotNull AnimationContext context, @NotNull Runnable onEndCallback, @NotNull PrizeSelector prizeSelector, @NotNull CashedYamlContext config, @NotNull Player player) {
       super(caseBlock, context, onEndCallback, prizeSelector, config, player);
@@ -86,42 +89,97 @@ public final class MultiChestAnimation extends AbstractAnimation {
       }
 
       List<ChestParameters> chestsParameters = this.config.chestParameters;
-      Location centerLoc = this.blockPos.toLocation(this.world).add(0.5, 1.0, 0.5);
-      centerLoc.setDirection(this.player.getLocation().toVector().subtract(centerLoc.toVector()));
+      Location coreCenter = this.blockPos.toLocation(this.world).add(0.5, 1.8, 0.5);
 
-      this.spawnEndermanSync(centerLoc, chestsParameters.isEmpty() ? Material.CHEST.createBlockData() : chestsParameters.get(0).blockData());
-      this.playTeleportVfx(centerLoc);
-      this.sleep(220L);
+      // ФАЗА 1: Двойная ДНК-спираль и зарядка ядра в центре
+      int spiralSteps = 18;
+      for (int i = 0; i < spiralSteps; i++) {
+         double progress = (double) i / spiralSteps;
+         double angle = i * 0.55;
+         double radius = 1.6 * (1.0 - progress * 0.85);
+         double y = coreCenter.getY() - 0.8 + progress * 1.1;
 
-      for (ChestParameters chest : chestsParameters) {
-         Vec3i position = this.blockPos.add(chest.offset());
-         Location chestCenter = position.toLocation(this.world).add(0.5, 0.0, 0.5);
+         double x1 = coreCenter.getX() + Math.cos(angle) * radius;
+         double z1 = coreCenter.getZ() + Math.sin(angle) * radius;
+         double x2 = coreCenter.getX() + Math.cos(angle + Math.PI) * radius;
+         double z2 = coreCenter.getZ() + Math.sin(angle + Math.PI) * radius;
 
-         Vector dir = chestCenter.toVector().subtract(centerLoc.toVector()).setY(0);
-         dir = dir.lengthSquared() > 0.01 ? dir.normalize() : new Vector(0, 0, 1);
+         this.world.spawnParticle(Particle.SOUL_FIRE_FLAME, x1, y, z1, 2, 0.02, 0.02, 0.02, 0.01);
+         this.world.spawnParticle(Particle.END_ROD, x2, y, z2, 2, 0.02, 0.02, 0.02, 0.01);
 
-         Location standLoc = chestCenter.clone().subtract(dir.clone().multiply(0.95));
-         standLoc.setDirection(dir);
-
-         this.teleportEndermanSync(standLoc, chest.blockData());
-         this.playTeleportVfx(standLoc);
-         this.sleep(Math.max(80L, this.config.spawnDelay / 2));
-
-         this.swingEndermanSync();
-         this.worldEditor.setType(position, chest.blockData());
-         Set<Vec3i> positions = PLACED_CHEST_POSITIONS.getOrDefault(this, new HashSet<>());
-         positions.add(position);
-         PLACED_CHEST_POSITIONS.put(this, positions);
-
-         this.playSound(position.toVec3d().add(0.5, 0.5, 0.5), this.spawnSound, 0.9F, 1.15F);
-         this.world.spawnParticle(Particle.REVERSE_PORTAL, chestCenter.clone().add(0, 0.5, 0), 25, 0.35, 0.35, 0.35, 0.05);
-         this.sleep(Math.max(80L, this.config.spawnDelay / 2));
+         if (i % 3 == 0) {
+            float pitch = 0.7F + (float) progress * 1.1F;
+            this.playSound(new Vec3d(coreCenter.getX(), coreCenter.getY(), coreCenter.getZ()), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.85F, pitch);
+         }
+         this.sleep(45L);
       }
 
-      this.teleportEndermanSync(centerLoc, null);
-      this.playTeleportVfx(centerLoc);
-      this.sleep(160L);
-      this.removeEndermanWithFlash();
+      // Вспышка ядра и спавн голографических BlockDisplay в центре
+      this.world.spawnParticle(Particle.FLASH, coreCenter, 1);
+      this.world.spawnParticle(Particle.SOUL_FIRE_FLAME, coreCenter, 45, 0.35, 0.35, 0.35, 0.12);
+      this.playSound(new Vec3d(coreCenter.getX(), coreCenter.getY(), coreCenter.getZ()), Sound.BLOCK_BEACON_ACTIVATE, 1.0F, 1.35F);
+
+      this.spawnOrbitalDisplays(coreCenter, chestsParameters);
+      this.sleep(100L);
+      // ФАЗА 2: Полет 8 вращающихся сундуков по дугам с увеличением масштаба
+      int flightSteps = 16;
+      for (int step = 1; step <= flightSteps; step++) {
+         double t = (double) step / flightSteps;
+         double ease = 1.0 - Math.pow(1.0 - t, 3);
+         double arcHeight = Math.sin(t * Math.PI) * 1.35;
+         float scale = (float) (0.35 + 0.65 * ease);
+         float spinAngle = (float) ((1.0 - ease) * Math.PI * 2.0);
+
+         final int currentStep = step;
+         this.sync(() -> {
+            for (int idx = 0; idx < this.activeDisplays.size() && idx < chestsParameters.size(); idx++) {
+               BlockDisplay display = this.activeDisplays.get(idx);
+               if (display.isDead()) continue;
+
+               Vec3i targetBlock = this.blockPos.add(chestsParameters.get(idx).offset());
+               double targetX = targetBlock.x;
+               double targetY = targetBlock.y;
+               double targetZ = targetBlock.z;
+
+               double startX = coreCenter.getX() - 0.5;
+               double startY = coreCenter.getY() - 0.5;
+               double startZ = coreCenter.getZ() - 0.5;
+
+               double curX = startX + (targetX - startX) * ease;
+               double curY = startY + (targetY - startY) * ease + arcHeight;
+               double curZ = startZ + (targetZ - startZ) * ease;
+
+               display.teleport(new Location(this.world, curX, curY, curZ));
+               display.setInterpolationDelay(0);
+               display.setInterpolationDuration(2);
+               display.setTransformation(new Transformation(
+                  new Vector3f((1.0f - scale) * 0.5f, 0f, (1.0f - scale) * 0.5f),
+                  new AxisAngle4f(spinAngle, 0f, 1f, 0f),
+                  new Vector3f(scale, scale, scale),
+                  new AxisAngle4f(0f, 0f, 1f, 0f)
+               ));
+
+               if (currentStep % 2 == 0) {
+                  this.world.spawnParticle(Particle.END_ROD, curX + 0.5, curY + 0.4, curZ + 0.5, 1, 0.05, 0.05, 0.05, 0.01);
+               }
+            }
+         }).start();
+
+         this.sleep(45L);
+      }
+
+      // ФАЗА 3: Материализация настоящих сундуков и удаление дисплеев
+      this.clearDisplaysSync();
+      Set<Vec3i> placed = new HashSet<>();
+      for (ChestParameters chest : chestsParameters) {
+         Vec3i pos = this.blockPos.add(chest.offset());
+         this.worldEditor.setType(pos, chest.blockData());
+         placed.add(pos);
+         Location loc = pos.toLocation(this.world).add(0.5, 0.5, 0.5);
+         this.world.spawnParticle(Particle.SOUL_FIRE_FLAME, loc, 18, 0.3, 0.25, 0.3, 0.04);
+      }
+      PLACED_CHEST_POSITIONS.put(this, placed);
+      this.playSound(this.blockPos.toVec3d().add(0.5, 0.5, 0.5), this.spawnSound, 1.0F, 1.1F);
 
       this.sendTitle("", this.config.subtitle, 5, 30, 10);
       this.waitClick = true;
@@ -157,20 +215,24 @@ public final class MultiChestAnimation extends AbstractAnimation {
          });
       this.sleep(this.config.beforeEnd);
    }
-   private void spawnEndermanSync(@NotNull Location loc, @NotNull BlockData carriedBlock) {
+   private void spawnOrbitalDisplays(@NotNull Location coreCenter, @NotNull List<ChestParameters> chests) {
       CompletableFuture<Void> future = new CompletableFuture<>();
       this.sync(() -> {
          try {
-            Enderman entity = (Enderman) this.world.spawnEntity(loc, EntityType.ENDERMAN);
-            entity.setAI(false);
-            entity.setSilent(true);
-            entity.setInvulnerable(true);
-            entity.setGravity(false);
-            entity.setCollidable(false);
-            entity.setPersistent(false);
-            entity.setRemoveWhenFarAway(false);
-            entity.setCarriedBlock(carriedBlock);
-            this.enderman = entity;
+            Location spawnLoc = coreCenter.clone().subtract(0.5, 0.5, 0.5);
+            for (ChestParameters chest : chests) {
+               BlockDisplay display = (BlockDisplay) this.world.spawnEntity(spawnLoc, EntityType.BLOCK_DISPLAY);
+               display.setBlock(chest.blockData());
+               display.setPersistent(false);
+               display.setBrightness(new Display.Brightness(15, 15));
+               display.setTransformation(new Transformation(
+                  new Vector3f(0.325f, 0f, 0.325f),
+                  new AxisAngle4f(0f, 0f, 1f, 0f),
+                  new Vector3f(0.35f, 0.35f, 0.35f),
+                  new AxisAngle4f(0f, 0f, 1f, 0f)
+               ));
+               this.activeDisplays.add(display);
+            }
          } finally {
             future.complete(null);
          }
@@ -178,52 +240,26 @@ public final class MultiChestAnimation extends AbstractAnimation {
       future.join();
    }
 
-   private void teleportEndermanSync(@NotNull Location loc, BlockData carriedBlock) {
+   private void clearDisplaysSync() {
+      CompletableFuture<Void> future = new CompletableFuture<>();
       this.sync(() -> {
-         if (this.enderman != null && !this.enderman.isDead()) {
-            this.enderman.teleport(loc);
-            this.enderman.setCarriedBlock(carriedBlock);
+         try {
+            for (BlockDisplay display : this.activeDisplays) {
+               if (display != null && !display.isDead()) {
+                  display.remove();
+               }
+            }
+            this.activeDisplays.clear();
+         } finally {
+            future.complete(null);
          }
       }).start();
-   }
-
-   private void swingEndermanSync() {
-      this.sync(() -> {
-         if (this.enderman != null && !this.enderman.isDead()) {
-            this.enderman.swingMainHand();
-         }
-      }).start();
-   }
-
-   private void removeEndermanWithFlash() {
-      this.sync(() -> {
-         if (this.enderman != null && !this.enderman.isDead()) {
-            Location flash = this.enderman.getLocation().add(0, 1.3, 0);
-            this.world.playSound(flash, Sound.ENTITY_ENDERMAN_TELEPORT, 1.2F, 0.85F);
-            this.world.spawnParticle(Particle.PORTAL, flash, 70, 0.5, 0.9, 0.5, 0.15);
-            this.world.spawnParticle(Particle.REVERSE_PORTAL, flash, 35, 0.4, 0.7, 0.4, 0.08);
-            this.enderman.remove();
-            this.enderman = null;
-         }
-      }).start();
-   }
-
-   private void playTeleportVfx(@NotNull Location loc) {
-      Location center = loc.clone().add(0, 1.2, 0);
-      this.world.playSound(center, Sound.ENTITY_ENDERMAN_TELEPORT, 0.85F, 1.1F);
-      this.world.spawnParticle(Particle.PORTAL, center, 35, 0.45, 0.85, 0.45, 0.12);
+      future.join();
    }
 
    @Override
    protected void onEnd() {
-      if (this.enderman != null) {
-         this.sync(() -> {
-            if (this.enderman != null && !this.enderman.isDead()) {
-               this.enderman.remove();
-            }
-            this.enderman = null;
-         }).start();
-      }
+      this.clearDisplaysSync();
 
       Set<Vec3i> positions = PLACED_CHEST_POSITIONS.get(this);
       if (positions != null) {
