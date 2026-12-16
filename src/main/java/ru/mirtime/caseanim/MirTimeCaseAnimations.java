@@ -20,17 +20,15 @@ public final class MirTimeCaseAnimations extends AbstractAddon {
       SafeFunctionUtil.loadLogger(this.getLogger());
 
       AnimationRegistry.INSTANCE.register("xcommunity:chest", MultiChestAnimation::new);
-      AnimationRegistry.INSTANCE.register("mirtime:random", MultiChestAnimation::new);
 
       this.animationListener = new ChestAnimationListener();
       Bukkit.getPluginManager().registerEvents(this.animationListener, this.getPlugin());
-      this.getLogger().info("MirTimeCaseAnimations enabled (RANDOM, ENDERMAN, METEOR, RISING, VORTEX)");
+      this.getLogger().info("MirTimeCaseAnimations enabled!");
    }
 
    @Override
    protected void onDisable() {
       AnimationRegistry.INSTANCE.unregister(new SpacedNameKey("xcommunity:chest"));
-      AnimationRegistry.INSTANCE.unregister(new SpacedNameKey("mirtime:random"));
       if (this.animationListener != null) {
          HandlerList.unregisterAll(this.animationListener);
       }
